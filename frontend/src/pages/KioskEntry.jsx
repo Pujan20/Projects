@@ -3,8 +3,9 @@ import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Camera, CheckCircle2, Users, Calendar } from "lucide-react";
+import { Camera, CheckCircle2, Users, Calendar, Printer } from "lucide-react";
 import { toast } from "sonner";
+import PrintableCoupon from "@/components/PrintableCoupon";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
@@ -17,6 +18,7 @@ export default function KioskEntry() {
   const [entryData, setEntryData] = useState(null);
   const [todayCount, setTodayCount] = useState(0);
   const [cameraError, setCameraError] = useState(null);
+  const [showPrintCoupon, setShowPrintCoupon] = useState(false);
   
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
@@ -195,8 +197,11 @@ export default function KioskEntry() {
       toast.success(`Entry created: ${response.data.uid}`);
       fetchTodayCount();
       
-      // Auto reset after 5 seconds
-      setTimeout(resetFlow, 5000);
+      // Trigger automatic coupon printing
+      setShowPrintCoupon(true);
+      
+      // Auto reset after 8 seconds (gives time for printing)
+      setTimeout(resetFlow, 8000);
     } catch (error) {
       console.error("Upload failed:", error);
       toast.error("Failed to create entry. Please try again.");
@@ -210,6 +215,7 @@ export default function KioskEntry() {
     setCapturedImage(null);
     setEntryData(null);
     setCameraError(null);
+    setShowPrintCoupon(false);
     stopCamera();
   };
 
@@ -476,6 +482,10 @@ export default function KioskEntry() {
                     <span className="font-semibold text-foreground">Time:</span>
                     <span className="text-lg text-foreground" data-testid="entry-time">{entryData.time}</span>
                   </div>
+                  <div className="flex justify-center items-center py-3 border-t border-border/30 gap-2 text-secondary">
+                    <Printer className="w-5 h-5" />
+                    <span className="font-semibold">Printing coupon...</span>
+                  </div>
                 </div>
               </div>
 
@@ -489,6 +499,19 @@ export default function KioskEntry() {
                 New Entry
               </Button>
             </Card>
+            
+            {/* Hidden printable coupon component */}
+            {showPrintCoupon && (
+              <PrintableCoupon
+                uid={entryData.uid}
+                date={entryData.date}
+                time={entryData.time}
+                onPrintComplete={() => {
+                  console.log("Coupon printed successfully");
+                  toast.success("Coupon printed!");
+                }}
+              />
+            )}
           </div>
         )}
 
