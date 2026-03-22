@@ -294,6 +294,15 @@ export default function KioskEntry() {
 
         {cameraLoading && (
           <div data-testid="camera-loading" className="text-center space-y-6">
+            {/* Hidden video element that exists during loading */}
+            <div style={{ position: 'absolute', opacity: 0, pointerEvents: 'none', width: '1px', height: '1px', overflow: 'hidden' }}>
+              <video
+                ref={videoRef}
+                autoPlay
+                playsInline
+                muted
+              />
+            </div>
             <div className="animate-spin w-16 h-16 border-4 border-primary border-t-transparent rounded-full mx-auto"></div>
             <p className="text-xl text-foreground font-semibold">Activating Camera...</p>
             <p className="text-base text-muted-foreground">Please allow camera permissions when prompted</p>
@@ -301,6 +310,7 @@ export default function KioskEntry() {
               onClick={() => {
                 setCameraLoading(false);
                 setCameraError(null);
+                stopCamera();
               }}
               variant="outline"
               className="mt-4"
