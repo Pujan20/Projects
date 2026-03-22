@@ -1,0 +1,274 @@
+import { useState, useRef, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
+import axios from "axios";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Camera, CheckCircle2, Users, Calendar } from "lucide-react";
+import { toast } from "sonner";
+
+const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
+const API = `${BACKEND_URL}/api`;
+
+export default function KioskEntry() {
+  const [cameraActive, setCameraActive] = useState(false);
+  const [capturedImage, setCapturedImage] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [entryData, setEntryData] = useState(null);
+  const [todayCount, setTodayCount] = useState(0);
+  
+  const videoRef = useRef(null);
+  const canvasRef = useRef(null);
+  const streamRef = useRef(null);
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    fetchTodayCount();
+    const interval = setInterval(fetchTodayCount, 30000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const fetchTodayCount = async () => {
+    try {
+      const response = await axios.get(`${API}/entries/daily-count`);
+      setTodayCount(response.data.count);
+    } catch (error) {
+      console.error("Failed to fetch count:", error);
+    }
+  };
+
+  const startCamera = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "user", width: 1280, height: 720 }
+      });
+      
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        streamRef.current = stream;
+        setCameraActive(true);
+      }
+    } catch (error) {
+      console.error("Camera error:", error);
+      toast.error("Failed to access camera. Please check permissions.");
+    }
+  };
+
+  const stopCamera = () => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach(track => track.stop());
+      streamRef.current = null;
+    }
+    setCameraActive(false);
+  };
+
+  const capturePhoto = () => {
+    if (!videoRef.current || !canvasRef.current) return;
+
+    const video = videoRef.current;
+    const canvas = canvasRef.current;
+    const context = canvas.getContext("2d");
+
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    context.drawImage(video, 0, 0);
+
+    canvas.toBlob(async (blob) => {
+      if (!blob) return;
+
+      const imageUrl = URL.createObjectURL(blob);
+      setCapturedImage(imageUrl);
+      stopCamera();
+      
+      await uploadEntry(blob);
+    }, "image/jpeg", 0.9);
+  };
+
+  const uploadEntry = async (blob) => {
+    setLoading(true);
+    
+    try {
+      const formData = new FormData();
+      formData.append("file", blob, "entry.jpg");
+
+      const response = await axios.post(`${API}/entries`, formData, {
+        headers: { "Content-Type": "multipart/form-data" }
+      });
+
+      setEntryData(response.data);
+      toast.success(`Entry created: ${response.data.uid}`);
+      fetchTodayCount();
+      
+      // Auto reset after 5 seconds
+      setTimeout(resetFlow, 5000);
+    } catch (error) {
+      console.error("Upload failed:", error);
+      toast.error("Failed to create entry. Please try again.");
+      resetFlow();
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const resetFlow = () => {
+    setCapturedImage(null);
+    setEntryData(null);
+    stopCamera();
+  };
+
+  return (
+    <div className="min-h-screen bg-background p-6 flex flex-col">
+      {/* Header */}
+      <div className="flex justify-between items-center mb-8">
+        <div>
+          <h1 className="text-4xl md:text-5xl font-bold text-foreground" style={{ fontFamily: 'Manrope' }}>
+            Canteen Registry
+          </h1>
+          <p className="text-lg text-muted-foreground mt-2">Quick Lunch Entry System</p>
+        </div>
+        <div className="flex gap-3">
+          <Button
+            data-testid="view-daily-btn"
+            onClick={() => navigate("/daily")}
+            variant="outline"
+            size="lg"
+            className="h-14 px-6 rounded-full border-2"
+          >
+            <Users className="mr-2 h-5 w-5" />
+            Today
+          </Button>
+          <Button
+            data-testid="view-monthly-btn"
+            onClick={() => navigate("/monthly")}
+            variant="outline"
+            size="lg"
+            className="h-14 px-6 rounded-full border-2"
+          >
+            <Calendar className="mr-2 h-5 w-5" />
+            Monthly
+          </Button>
+        </div>
+      </div>
+
+      {/* Today's Count */}
+      <div className="text-center mb-8">
+        <Card className="inline-block px-8 py-4 bg-card border-2">
+          <p className="text-sm text-muted-foreground uppercase tracking-widest mb-1">Today's Entries</p>
+          <p className="text-5xl font-bold text-primary" data-testid="today-count">{todayCount}</p>
+        </Card>
+      </div>
+
+      {/* Main Content */}
+      <div className="flex-1 flex items-center justify-center">
+        {!cameraActive && !capturedImage && (
+          <div data-testid="start-screen" className="text-center space-y-8">
+            <div className="w-32 h-32 mx-auto bg-primary/10 rounded-full flex items-center justify-center">
+              <Camera className="w-16 h-16 text-primary" />
+            </div>
+            <Button
+              data-testid="start-entry-btn"
+              onClick={startCamera}
+              size="lg"
+              className="h-20 px-16 text-2xl rounded-full btn-press"
+              style={{ backgroundColor: 'hsl(14, 72%, 63%)', fontFamily: 'Manrope' }}
+            >
+              Start New Entry
+            </Button>
+          </div>
+        )}
+
+        {cameraActive && (
+          <div data-testid="camera-screen" className="w-full max-w-2xl space-y-6">
+            <div className="camera-preview">
+              <video
+                data-testid="camera-video"
+                ref={videoRef}
+                autoPlay
+                playsInline
+                muted
+                className="w-full"
+              />
+            </div>
+            <div className="flex gap-4 justify-center">
+              <Button
+                data-testid="capture-btn"
+                onClick={capturePhoto}
+                size="lg"
+                className="h-16 px-12 text-xl rounded-full btn-press"
+                style={{ backgroundColor: 'hsl(14, 72%, 63%)', fontFamily: 'Manrope' }}
+              >
+                <Camera className="mr-2 h-6 w-6" />
+                Capture
+              </Button>
+              <Button
+                data-testid="cancel-btn"
+                onClick={resetFlow}
+                size="lg"
+                variant="outline"
+                className="h-16 px-12 text-xl rounded-full border-2"
+              >
+                Cancel
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {capturedImage && (
+          <div data-testid="result-screen" className="w-full max-w-2xl coupon-display">
+            {loading ? (
+              <div className="text-center space-y-6">
+                <div className="animate-spin w-16 h-16 border-4 border-primary border-t-transparent rounded-full mx-auto"></div>
+                <p className="text-xl text-muted-foreground">Creating entry...</p>
+              </div>
+            ) : entryData ? (
+              <Card className="glass p-8 space-y-6">
+                <div className="text-center">
+                  <CheckCircle2 className="w-16 h-16 text-secondary mx-auto mb-4" />
+                  <h2 className="text-3xl font-bold text-foreground mb-2" style={{ fontFamily: 'Manrope' }}>
+                    Entry Successful!
+                  </h2>
+                  <p className="text-muted-foreground">Email sent to admin</p>
+                </div>
+
+                <div className="bg-background rounded-xl p-6 space-y-4">
+                  <img
+                    data-testid="captured-photo"
+                    src={capturedImage}
+                    alt="Captured"
+                    className="w-48 h-48 object-cover rounded-xl mx-auto border-4 border-primary"
+                  />
+                  
+                  <div className="space-y-3">
+                    <div className="flex justify-between items-center py-3 border-b border-border/30">
+                      <span className="font-semibold text-foreground">Entry ID:</span>
+                      <span className="text-xl font-bold text-primary" data-testid="entry-uid">{entryData.uid}</span>
+                    </div>
+                    <div className="flex justify-between items-center py-3 border-b border-border/30">
+                      <span className="font-semibold text-foreground">Date:</span>
+                      <span className="text-lg text-foreground" data-testid="entry-date">{entryData.date}</span>
+                    </div>
+                    <div className="flex justify-between items-center py-3">
+                      <span className="font-semibold text-foreground">Time:</span>
+                      <span className="text-lg text-foreground" data-testid="entry-time">{entryData.time}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <Button
+                  data-testid="new-entry-btn"
+                  onClick={resetFlow}
+                  size="lg"
+                  className="w-full h-16 text-xl rounded-full"
+                  style={{ backgroundColor: 'hsl(14, 72%, 63%)', fontFamily: 'Manrope' }}
+                >
+                  New Entry
+                </Button>
+              </Card>
+            ) : null}
+          </div>
+        )}
+
+        <canvas ref={canvasRef} style={{ display: "none" }} />
+      </div>
+    </div>
+  );
+}
