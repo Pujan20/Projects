@@ -11,6 +11,7 @@ const API = `${BACKEND_URL}/api`;
 
 export default function KioskEntry() {
   const [cameraActive, setCameraActive] = useState(false);
+  const [cameraLoading, setCameraLoading] = useState(false);
   const [capturedImage, setCapturedImage] = useState(null);
   const [loading, setLoading] = useState(false);
   const [entryData, setEntryData] = useState(null);
@@ -37,19 +38,32 @@ export default function KioskEntry() {
   };
 
   const startCamera = async () => {
+    setCameraLoading(true);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "user", width: 1280, height: 720 }
+        video: { 
+          facingMode: "user", 
+          width: { ideal: 1280 }, 
+          height: { ideal: 720 } 
+        }
       });
       
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
         streamRef.current = stream;
-        setCameraActive(true);
+        
+        // Wait for video to be ready
+        videoRef.current.onloadedmetadata = () => {
+          videoRef.current.play();
+          setCameraActive(true);
+          setCameraLoading(false);
+          toast.success("Camera ready!");
+        };
       }
     } catch (error) {
       console.error("Camera error:", error);
-      toast.error("Failed to access camera. Please check permissions.");
+      setCameraLoading(false);
+      toast.error("Failed to access camera. Please allow camera permissions.");
     }
   };
 
@@ -162,7 +176,7 @@ export default function KioskEntry() {
 
       {/* Main Content */}
       <div className="flex-1 flex items-center justify-center">
-        {!cameraActive && !capturedImage && (
+        {!cameraActive && !capturedImage && !cameraLoading && (
           <div data-testid="start-screen" className="text-center space-y-8">
             <div className="w-32 h-32 mx-auto bg-primary/10 rounded-full flex items-center justify-center">
               <Camera className="w-16 h-16 text-primary" />
@@ -179,28 +193,48 @@ export default function KioskEntry() {
           </div>
         )}
 
+        {cameraLoading && (
+          <div data-testid="camera-loading" className="text-center space-y-6">
+            <div className="animate-spin w-16 h-16 border-4 border-primary border-t-transparent rounded-full mx-auto"></div>
+            <p className="text-xl text-foreground font-semibold">Activating Camera...</p>
+            <p className="text-base text-muted-foreground">Please allow camera permissions if prompted</p>
+          </div>
+        )}
+
         {cameraActive && (
-          <div data-testid="camera-screen" className="w-full max-w-2xl space-y-6">
-            <div className="camera-preview">
+          <div data-testid="camera-screen" className="w-full max-w-3xl space-y-6">
+            {/* Camera Live Indicator */}
+            <div className="flex items-center justify-center gap-2 mb-4">
+              <div className="w-3 h-3 bg-red-500 rounded-full animate-pulse"></div>
+              <span className="text-sm font-semibold text-foreground uppercase tracking-wider">Camera Live</span>
+            </div>
+            
+            <div className="camera-preview bg-foreground/5 rounded-2xl overflow-hidden border-4 border-primary/20 shadow-2xl">
               <video
                 data-testid="camera-video"
                 ref={videoRef}
                 autoPlay
                 playsInline
                 muted
-                className="w-full"
+                className="w-full h-auto"
+                style={{ minHeight: '400px', backgroundColor: '#000' }}
               />
             </div>
+            
+            <div className="text-center">
+              <p className="text-lg text-muted-foreground mb-4">Position yourself in the frame and click capture</p>
+            </div>
+            
             <div className="flex gap-4 justify-center">
               <Button
                 data-testid="capture-btn"
                 onClick={capturePhoto}
                 size="lg"
-                className="h-16 px-12 text-xl rounded-full btn-press"
+                className="h-16 px-12 text-xl rounded-full btn-press shadow-lg"
                 style={{ backgroundColor: 'hsl(14, 72%, 63%)', fontFamily: 'Manrope' }}
               >
                 <Camera className="mr-2 h-6 w-6" />
-                Capture
+                Capture Photo
               </Button>
               <Button
                 data-testid="cancel-btn"
