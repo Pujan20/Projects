@@ -64,38 +64,40 @@ export default function KioskEntry() {
         throw new Error("Camera stream is not active");
       }
       
+      // Store stream first
+      streamRef.current = stream;
+      
+      // Set stream to video element if it exists
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
-        streamRef.current = stream;
+        console.log("Stream set to video element");
         
-        // Wait for video to be ready
-        await new Promise((resolve, reject) => {
-          const timeout = setTimeout(() => reject(new Error("Video load timeout")), 5000);
-          
-          videoRef.current.onloadedmetadata = () => {
-            clearTimeout(timeout);
-            console.log("Video metadata loaded");
-            resolve();
-          };
-        });
-        
-        // Try to play video
+        // Wait for video to start playing
         try {
           await videoRef.current.play();
           console.log("Video playing");
         } catch (playError) {
-          console.log("Autoplay may be restricted:", playError);
+          console.log("Play may require user interaction:", playError);
         }
-        
-        console.log("Camera activated successfully");
-        
-        // Activate camera view
-        setCameraActive(true);
-        setCameraLoading(false);
-        toast.success("Camera ready!");
-      } else {
-        throw new Error("Video element not found");
       }
+      
+      console.log("Camera activated successfully");
+      
+      // Activate camera view - this will render the visible video element
+      setCameraActive(true);
+      setCameraLoading(false);
+      
+      // Set stream again to the now-visible video element
+      setTimeout(() => {
+        if (videoRef.current && streamRef.current) {
+          videoRef.current.srcObject = streamRef.current;
+          videoRef.current.play().catch(e => console.log("Play retry:", e));
+          console.log("Stream re-attached to visible video");
+        }
+      }, 100);
+      
+      toast.success("Camera ready!");
+      
     } catch (error) {
       console.error("Camera error details:", {
         name: error.name,
