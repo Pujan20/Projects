@@ -43,75 +43,87 @@ export default function KioskEntry() {
     setCameraError(null);
     
     try {
+      // Check if getUserMedia is supported
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        throw new Error("Camera API not supported in this browser");
+      }
+      
       console.log("Requesting camera access...");
       
+      // Try with minimal constraints first
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { 
-          facingMode: "user"
-        }
+        video: true,
+        audio: false
       });
       
       console.log("Camera stream obtained:", stream);
+      console.log("Stream active:", stream.active);
+      console.log("Video tracks:", stream.getVideoTracks());
       
-      if (videoRef.current && stream.active) {
+      if (!stream.active || stream.getVideoTracks().length === 0) {
+        throw new Error("Camera stream is not active");
+      }
+      
+      if (videoRef.current) {
         videoRef.current.srcObject = stream;
         streamRef.current = stream;
         
-        // Wait a moment for video to load
-        await new Promise(resolve => setTimeout(resolve, 500));
+        // Wait for video to be ready
+        await new Promise((resolve, reject) => {
+          const timeout = setTimeout(() => reject(new Error("Video load timeout")), 5000);
+          
+          videoRef.current.onloadedmetadata = () => {
+            clearTimeout(timeout);
+            console.log("Video metadata loaded");
+            resolve();
+          };
+        });
         
-        console.log("Stream set to video element");
+        // Try to play video
+        try {
+          await videoRef.current.play();
+          console.log("Video playing");
+        } catch (playError) {
+          console.log("Autoplay may be restricted:", playError);
+        }
+        
+        console.log("Camera activated successfully");
         
         // Activate camera view
         setCameraActive(true);
         setCameraLoading(false);
         toast.success("Camera ready!");
       } else {
-        throw new Error("Video element not ready or stream inactive");
+        throw new Error("Video element not found");
       }
     } catch (error) {
-      console.error("Camera error:", error);
+      console.error("Camera error details:", {
+        name: error.name,
+        message: error.message,
+        error: error
+      });
+      
       setCameraLoading(false);
       
-      let errorMessage = "Failed to access camera.";
+      let errorMessage = `Failed to access camera: ${error.message}`;
+      
       if (error.name === "NotAllowedError") {
-        errorMessage = "Camera permission denied. Please allow camera access and try again.";
+        errorMessage = "Camera permission denied. Please allow camera in browser settings.";
       } else if (error.name === "NotFoundError") {
-        errorMessage = "No camera found on this device.";
+        errorMessage = "No camera found. Please check if camera is connected and enabled.";
       } else if (error.name === "NotReadableError") {
-        errorMessage = "Camera is already in use. Close other apps using the camera.";
+        errorMessage = "Camera is in use by another app. Please close other camera apps.";
       } else if (error.name === "OverconstrainedError") {
-        errorMessage = "Camera doesn't meet requirements. Trying with default settings...";
-        // Retry with no constraints
-        retryWithDefaultCamera();
-        return;
+        errorMessage = "Camera doesn't support required settings.";
+      } else if (error.name === "SecurityError") {
+        errorMessage = "Camera access blocked. Please check HTTPS and permissions.";
+      } else if (error.message.includes("not supported")) {
+        errorMessage = "Your browser doesn't support camera. Try Chrome, Edge, or Safari.";
       }
       
       setCameraError(errorMessage);
       toast.error(errorMessage);
       stopCamera();
-    }
-  };
-
-  const retryWithDefaultCamera = async () => {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: true });
-      
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        streamRef.current = stream;
-        
-        await new Promise(resolve => setTimeout(resolve, 500));
-        
-        setCameraActive(true);
-        setCameraLoading(false);
-        toast.success("Camera ready!");
-      }
-    } catch (error) {
-      console.error("Retry failed:", error);
-      setCameraLoading(false);
-      setCameraError("Unable to access camera. Please check your device.");
-      toast.error("Unable to access camera");
     }
   };
 
@@ -250,6 +262,14 @@ export default function KioskEntry() {
             <div className="space-y-4">
               <p className="text-xl font-semibold text-foreground">Camera Error</p>
               <p className="text-base text-muted-foreground max-w-md mx-auto">{cameraError}</p>
+              <details className="text-left max-w-md mx-auto bg-muted/30 p-4 rounded-lg text-sm">
+                <summary className="cursor-pointer font-semibold mb-2">Technical Details</summary>
+                <div className="space-y-1 text-xs">
+                  <p>Browser: {navigator.userAgent}</p>
+                  <p>HTTPS: {window.location.protocol === 'https:' ? '✅ Yes' : '❌ No'}</p>
+                  <p>getUserMedia: {navigator.mediaDevices?.getUserMedia ? '✅ Supported' : '❌ Not supported'}</p>
+                </div>
+              </details>
             </div>
             <div className="space-x-4">
               <Button
