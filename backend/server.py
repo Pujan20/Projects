@@ -240,24 +240,32 @@ def generate_coupon_html(uid: str, date: str, time: str, photo_url: str) -> str:
     return html
 
 async def send_coupon_email(uid: str, date: str, time: str, photo_url: str):
-    """Send coupon email to admin emails"""
-    html_content = generate_coupon_html(uid, date, time, photo_url)
+    """Send coupon email to admin emails - DISABLED (no domain configured)"""
+    # Email functionality disabled - requires domain verification with Resend
+    # To enable: 
+    # 1. Purchase a domain (e.g., from Namecheap, GoDaddy, etc.)
+    # 2. Verify domain at resend.com/domains
+    # 3. Update SENDER_EMAIL in .env to use your domain
+    # 4. Uncomment the code below
     
-    params = {
-        "from": SENDER_EMAIL,
-        "to": ADMIN_EMAILS,
-        "subject": f"New Lunch Entry - {uid} - {date}",
-        "html": html_content
-    }
+    logger.info(f"Email notifications disabled - Entry {uid} created successfully")
+    return None
     
-    try:
-        email = await asyncio.to_thread(resend.Emails.send, params)
-        logger.info(f"Email sent successfully for {uid}")
-        return email
-    except Exception as e:
-        logger.error(f"Failed to send email: {str(e)}")
-        # Don't raise - email failure shouldn't stop entry creation
-        return None
+    # Uncomment below when domain is ready:
+    # html_content = generate_coupon_html(uid, date, time, photo_url)
+    # params = {
+    #     "from": SENDER_EMAIL,
+    #     "to": ADMIN_EMAILS,
+    #     "subject": f"New Lunch Entry - {uid} - {date}",
+    #     "html": html_content
+    # }
+    # try:
+    #     email = await asyncio.to_thread(resend.Emails.send, params)
+    #     logger.info(f"Email sent successfully for {uid}")
+    #     return email
+    # except Exception as e:
+    #     logger.error(f"Failed to send email: {str(e)}")
+    #     return None
 
 # API Endpoints
 @api_router.post("/entries", response_model=EntryResponse)

@@ -148,7 +148,7 @@ export default function KioskEntry() {
     canvas.height = video.videoHeight;
     context.drawImage(video, 0, 0);
 
-    // Stop camera immediately after capture
+    // Stop camera after capture
     stopCamera();
 
     canvas.toBlob(async (blob) => {
@@ -157,9 +157,27 @@ export default function KioskEntry() {
       const imageUrl = URL.createObjectURL(blob);
       setCapturedImage(imageUrl);
       
-      // Upload entry with captured photo
-      await uploadEntry(blob);
+      // Store blob for later upload (don't upload yet)
+      canvasRef.current.capturedBlob = blob;
     }, "image/jpeg", 0.9);
+  };
+
+  const confirmAndSave = async () => {
+    const blob = canvasRef.current?.capturedBlob;
+    if (!blob) {
+      toast.error("No photo captured");
+      return;
+    }
+    
+    await uploadEntry(blob);
+  };
+
+  const retakePhoto = () => {
+    setCapturedImage(null);
+    if (canvasRef.current) {
+      canvasRef.current.capturedBlob = null;
+    }
+    startCamera();
   };
 
   const uploadEntry = async (blob) => {
@@ -370,63 +388,107 @@ export default function KioskEntry() {
           </div>
         )}
 
-        {capturedImage && (
-          <div data-testid="result-screen" className="w-full max-w-2xl coupon-display">
-            {loading ? (
-              <div className="text-center space-y-6">
+        {capturedImage && !loading && !entryData && (
+          <div data-testid="preview-screen" className="w-full max-w-2xl space-y-6">
+            <Card className="p-8 space-y-6">
+              <div className="text-center">
+                <h2 className="text-3xl font-bold text-foreground mb-4" style={{ fontFamily: 'Manrope' }}>
+                  Review Photo
+                </h2>
+                <p className="text-muted-foreground">Check the photo before saving</p>
+              </div>
+
+              <img
+                src={capturedImage}
+                alt="Preview"
+                className="w-full max-w-md mx-auto object-cover rounded-xl border-4 border-primary shadow-lg"
+              />
+
+              <div className="flex gap-4 justify-center">
+                <Button
+                  data-testid="confirm-save-btn"
+                  onClick={confirmAndSave}
+                  size="lg"
+                  className="h-16 px-12 text-xl rounded-full"
+                  style={{ backgroundColor: 'hsl(146, 31%, 59%)', fontFamily: 'Manrope' }}
+                >
+                  <CheckCircle2 className="mr-2 h-6 w-6" />
+                  Confirm & Save
+                </Button>
+                <Button
+                  data-testid="retake-btn"
+                  onClick={retakePhoto}
+                  size="lg"
+                  variant="outline"
+                  className="h-16 px-12 text-xl rounded-full border-2"
+                >
+                  <Camera className="mr-2 h-6 w-6" />
+                  Retake Photo
+                </Button>
+              </div>
+            </Card>
+          </div>
+        )}
+
+        {capturedImage && loading && (
+          <div data-testid="uploading-screen" className="w-full max-w-2xl space-y-6">
+            <div className="text-center space-y-6">
+              <img
+                src={capturedImage}
+                alt="Uploading"
+                className="w-64 h-64 object-cover rounded-xl mx-auto border-4 border-primary shadow-lg"
+              />
+              <div className="animate-spin w-16 h-16 border-4 border-primary border-t-transparent rounded-full mx-auto"></div>
+              <p className="text-xl text-muted-foreground">Saving entry...</p>
+            </div>
+          </div>
+        )}
+
+        {capturedImage && entryData && (
+          <div data-testid="success-screen" className="w-full max-w-2xl coupon-display">
+            <Card className="glass p-8 space-y-6">
+              <div className="text-center">
+                <CheckCircle2 className="w-16 h-16 text-secondary mx-auto mb-4" />
+                <h2 className="text-3xl font-bold text-foreground mb-2" style={{ fontFamily: 'Manrope' }}>
+                  Entry Saved!
+                </h2>
+                <p className="text-muted-foreground">Successfully added to registry</p>
+              </div>
+
+              <div className="bg-background rounded-xl p-6 space-y-4">
                 <img
+                  data-testid="captured-photo"
                   src={capturedImage}
                   alt="Captured"
-                  className="w-64 h-64 object-cover rounded-xl mx-auto border-4 border-primary shadow-lg"
+                  className="w-48 h-48 object-cover rounded-xl mx-auto border-4 border-primary"
                 />
-                <div className="animate-spin w-16 h-16 border-4 border-primary border-t-transparent rounded-full mx-auto"></div>
-                <p className="text-xl text-muted-foreground">Creating entry...</p>
-              </div>
-            ) : entryData ? (
-              <Card className="glass p-8 space-y-6">
-                <div className="text-center">
-                  <CheckCircle2 className="w-16 h-16 text-secondary mx-auto mb-4" />
-                  <h2 className="text-3xl font-bold text-foreground mb-2" style={{ fontFamily: 'Manrope' }}>
-                    Entry Successful!
-                  </h2>
-                  <p className="text-muted-foreground">Email sent to admin</p>
-                </div>
-
-                <div className="bg-background rounded-xl p-6 space-y-4">
-                  <img
-                    data-testid="captured-photo"
-                    src={capturedImage}
-                    alt="Captured"
-                    className="w-48 h-48 object-cover rounded-xl mx-auto border-4 border-primary"
-                  />
-                  
-                  <div className="space-y-3">
-                    <div className="flex justify-between items-center py-3 border-b border-border/30">
-                      <span className="font-semibold text-foreground">Entry ID:</span>
-                      <span className="text-xl font-bold text-primary" data-testid="entry-uid">{entryData.uid}</span>
-                    </div>
-                    <div className="flex justify-between items-center py-3 border-b border-border/30">
-                      <span className="font-semibold text-foreground">Date:</span>
-                      <span className="text-lg text-foreground" data-testid="entry-date">{entryData.date}</span>
-                    </div>
-                    <div className="flex justify-between items-center py-3">
-                      <span className="font-semibold text-foreground">Time:</span>
-                      <span className="text-lg text-foreground" data-testid="entry-time">{entryData.time}</span>
-                    </div>
+                
+                <div className="space-y-3">
+                  <div className="flex justify-between items-center py-3 border-b border-border/30">
+                    <span className="font-semibold text-foreground">Entry ID:</span>
+                    <span className="text-xl font-bold text-primary" data-testid="entry-uid">{entryData.uid}</span>
+                  </div>
+                  <div className="flex justify-between items-center py-3 border-b border-border/30">
+                    <span className="font-semibold text-foreground">Date:</span>
+                    <span className="text-lg text-foreground" data-testid="entry-date">{entryData.date}</span>
+                  </div>
+                  <div className="flex justify-between items-center py-3">
+                    <span className="font-semibold text-foreground">Time:</span>
+                    <span className="text-lg text-foreground" data-testid="entry-time">{entryData.time}</span>
                   </div>
                 </div>
+              </div>
 
-                <Button
-                  data-testid="new-entry-btn"
-                  onClick={resetFlow}
-                  size="lg"
-                  className="w-full h-16 text-xl rounded-full"
-                  style={{ backgroundColor: 'hsl(14, 72%, 63%)', fontFamily: 'Manrope' }}
-                >
-                  New Entry
-                </Button>
-              </Card>
-            ) : null}
+              <Button
+                data-testid="new-entry-btn"
+                onClick={resetFlow}
+                size="lg"
+                className="w-full h-16 text-xl rounded-full"
+                style={{ backgroundColor: 'hsl(14, 72%, 63%)', fontFamily: 'Manrope' }}
+              >
+                New Entry
+              </Button>
+            </Card>
           </div>
         )}
 
