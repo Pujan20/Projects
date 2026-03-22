@@ -1,6 +1,6 @@
 import { useRef, useEffect } from 'react';
 
-export const PrintableCoupon = ({ uid, date, time, onPrintComplete }) => {
+const PrintableCoupon = ({ uid, date, time, onPrintComplete }) => {
   const printRef = useRef(null);
 
   useEffect(() => {
@@ -10,12 +10,21 @@ export const PrintableCoupon = ({ uid, date, time, onPrintComplete }) => {
     }, 500);
 
     return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handlePrint = () => {
     if (printRef.current) {
       const printContents = printRef.current.innerHTML;
       const printWindow = window.open('', '_blank', 'width=400,height=600');
+      
+      if (!printWindow) {
+        console.error("Could not open print window");
+        if (onPrintComplete) {
+          onPrintComplete();
+        }
+        return;
+      }
       
       printWindow.document.write(`
         <!DOCTYPE html>
@@ -127,7 +136,7 @@ export const PrintableCoupon = ({ uid, date, time, onPrintComplete }) => {
       <div ref={printRef}>
         <div className="coupon">
           <div className="header">
-            🍽️ CANTEEN LUNCH PASS
+            CANTEEN LUNCH PASS
           </div>
           
           <div className="uid">
@@ -141,7 +150,7 @@ export const PrintableCoupon = ({ uid, date, time, onPrintComplete }) => {
           <div className="details">
             <div className="detail-row">
               <span className="label">DATE:</span>
-              <span>{new Date(date).toLocaleDateString('en-US', { 
+              <span>{new Date(date + 'T00:00:00').toLocaleDateString('en-US', { 
                 day: '2-digit', 
                 month: 'short', 
                 year: 'numeric' 
@@ -160,7 +169,7 @@ export const PrintableCoupon = ({ uid, date, time, onPrintComplete }) => {
           </div>
           
           <div className="footer">
-            Valid for: {new Date(date).toLocaleDateString('en-US', { 
+            Valid for: {new Date(date + 'T00:00:00').toLocaleDateString('en-US', { 
               weekday: 'long',
               day: 'numeric',
               month: 'long',
