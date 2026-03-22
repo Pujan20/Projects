@@ -42,15 +42,6 @@ export default function KioskEntry() {
     setCameraLoading(true);
     setCameraError(null);
     
-    // Add timeout
-    const timeoutId = setTimeout(() => {
-      if (cameraLoading) {
-        setCameraLoading(false);
-        setCameraError("Camera is taking too long to activate. Please try again.");
-        stopCamera();
-      }
-    }, 10000); // 10 second timeout
-    
     try {
       console.log("Requesting camera access...");
       
@@ -62,23 +53,24 @@ export default function KioskEntry() {
       
       console.log("Camera stream obtained:", stream);
       
-      if (videoRef.current) {
+      if (videoRef.current && stream.active) {
         videoRef.current.srcObject = stream;
         streamRef.current = stream;
         
+        // Wait a moment for video to load
+        await new Promise(resolve => setTimeout(resolve, 500));
+        
         console.log("Stream set to video element");
         
-        // Activate immediately
+        // Activate camera view
         setCameraActive(true);
         setCameraLoading(false);
-        clearTimeout(timeoutId);
         toast.success("Camera ready!");
       } else {
-        throw new Error("Video element not ready");
+        throw new Error("Video element not ready or stream inactive");
       }
     } catch (error) {
       console.error("Camera error:", error);
-      clearTimeout(timeoutId);
       setCameraLoading(false);
       
       let errorMessage = "Failed to access camera.";
@@ -88,10 +80,38 @@ export default function KioskEntry() {
         errorMessage = "No camera found on this device.";
       } else if (error.name === "NotReadableError") {
         errorMessage = "Camera is already in use. Close other apps using the camera.";
+      } else if (error.name === "OverconstrainedError") {
+        errorMessage = "Camera doesn't meet requirements. Trying with default settings...";
+        // Retry with no constraints
+        retryWithDefaultCamera();
+        return;
       }
       
       setCameraError(errorMessage);
       toast.error(errorMessage);
+      stopCamera();
+    }
+  };
+
+  const retryWithDefaultCamera = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+      
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        streamRef.current = stream;
+        
+        await new Promise(resolve => setTimeout(resolve, 500));
+        
+        setCameraActive(true);
+        setCameraLoading(false);
+        toast.success("Camera ready!");
+      }
+    } catch (error) {
+      console.error("Retry failed:", error);
+      setCameraLoading(false);
+      setCameraError("Unable to access camera. Please check your device.");
+      toast.error("Unable to access camera");
     }
   };
 
@@ -157,6 +177,7 @@ export default function KioskEntry() {
   const resetFlow = () => {
     setCapturedImage(null);
     setEntryData(null);
+    setCameraError(null);
     stopCamera();
   };
 
@@ -204,7 +225,7 @@ export default function KioskEntry() {
 
       {/* Main Content */}
       <div className="flex-1 flex items-center justify-center">
-        {!cameraActive && !capturedImage && !cameraLoading && (
+        {!cameraActive && !capturedImage && !cameraLoading && !cameraError && (
           <div data-testid="start-screen" className="text-center space-y-8">
             <div className="w-32 h-32 mx-auto bg-primary/10 rounded-full flex items-center justify-center">
               <Camera className="w-16 h-16 text-primary" />
@@ -221,34 +242,51 @@ export default function KioskEntry() {
           </div>
         )}
 
+        {!cameraActive && !capturedImage && !cameraLoading && cameraError && (
+          <div data-testid="error-screen" className="text-center space-y-8">
+            <div className="w-32 h-32 mx-auto bg-destructive/10 rounded-full flex items-center justify-center">
+              <Camera className="w-16 h-16 text-destructive" />
+            </div>
+            <div className="space-y-4">
+              <p className="text-xl font-semibold text-foreground">Camera Error</p>
+              <p className="text-base text-muted-foreground max-w-md mx-auto">{cameraError}</p>
+            </div>
+            <div className="space-x-4">
+              <Button
+                onClick={startCamera}
+                size="lg"
+                className="h-16 px-12 text-xl rounded-full"
+                style={{ backgroundColor: 'hsl(14, 72%, 63%)', fontFamily: 'Manrope' }}
+              >
+                Try Again
+              </Button>
+              <Button
+                onClick={() => setCameraError(null)}
+                variant="outline"
+                size="lg"
+                className="h-16 px-12 text-xl rounded-full border-2"
+              >
+                Back
+              </Button>
+            </div>
+          </div>
+        )}
+
         {cameraLoading && (
           <div data-testid="camera-loading" className="text-center space-y-6">
             <div className="animate-spin w-16 h-16 border-4 border-primary border-t-transparent rounded-full mx-auto"></div>
             <p className="text-xl text-foreground font-semibold">Activating Camera...</p>
-            <p className="text-base text-muted-foreground">
-              {cameraError || "Please allow camera permissions when prompted"}
-            </p>
-            <div className="space-x-4">
-              <Button
-                onClick={() => {
-                  setCameraLoading(false);
-                  setCameraError(null);
-                }}
-                variant="outline"
-                className="mt-4"
-              >
-                Cancel
-              </Button>
-              {cameraError && (
-                <Button
-                  onClick={startCamera}
-                  className="mt-4"
-                  style={{ backgroundColor: 'hsl(14, 72%, 63%)' }}
-                >
-                  Try Again
-                </Button>
-              )}
-            </div>
+            <p className="text-base text-muted-foreground">Please allow camera permissions when prompted</p>
+            <Button
+              onClick={() => {
+                setCameraLoading(false);
+                setCameraError(null);
+              }}
+              variant="outline"
+              className="mt-4"
+            >
+              Cancel
+            </Button>
           </div>
         )}
 
