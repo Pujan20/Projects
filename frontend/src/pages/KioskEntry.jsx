@@ -16,6 +16,7 @@ export default function KioskEntry() {
   const [loading, setLoading] = useState(false);
   const [entryData, setEntryData] = useState(null);
   const [todayCount, setTodayCount] = useState(0);
+  const [cameraError, setCameraError] = useState(null);
   
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
@@ -39,31 +40,58 @@ export default function KioskEntry() {
 
   const startCamera = async () => {
     setCameraLoading(true);
+    setCameraError(null);
+    
+    // Add timeout
+    const timeoutId = setTimeout(() => {
+      if (cameraLoading) {
+        setCameraLoading(false);
+        setCameraError("Camera is taking too long to activate. Please try again.");
+        stopCamera();
+      }
+    }, 10000); // 10 second timeout
+    
     try {
+      console.log("Requesting camera access...");
+      
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { 
-          facingMode: "user", 
-          width: { ideal: 1280 }, 
-          height: { ideal: 720 } 
+          facingMode: "user"
         }
       });
+      
+      console.log("Camera stream obtained:", stream);
       
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
         streamRef.current = stream;
         
-        // Wait for video to be ready
-        videoRef.current.onloadedmetadata = () => {
-          videoRef.current.play();
-          setCameraActive(true);
-          setCameraLoading(false);
-          toast.success("Camera ready!");
-        };
+        console.log("Stream set to video element");
+        
+        // Activate immediately
+        setCameraActive(true);
+        setCameraLoading(false);
+        clearTimeout(timeoutId);
+        toast.success("Camera ready!");
+      } else {
+        throw new Error("Video element not ready");
       }
     } catch (error) {
       console.error("Camera error:", error);
+      clearTimeout(timeoutId);
       setCameraLoading(false);
-      toast.error("Failed to access camera. Please allow camera permissions.");
+      
+      let errorMessage = "Failed to access camera.";
+      if (error.name === "NotAllowedError") {
+        errorMessage = "Camera permission denied. Please allow camera access and try again.";
+      } else if (error.name === "NotFoundError") {
+        errorMessage = "No camera found on this device.";
+      } else if (error.name === "NotReadableError") {
+        errorMessage = "Camera is already in use. Close other apps using the camera.";
+      }
+      
+      setCameraError(errorMessage);
+      toast.error(errorMessage);
     }
   };
 
@@ -197,7 +225,30 @@ export default function KioskEntry() {
           <div data-testid="camera-loading" className="text-center space-y-6">
             <div className="animate-spin w-16 h-16 border-4 border-primary border-t-transparent rounded-full mx-auto"></div>
             <p className="text-xl text-foreground font-semibold">Activating Camera...</p>
-            <p className="text-base text-muted-foreground">Please allow camera permissions if prompted</p>
+            <p className="text-base text-muted-foreground">
+              {cameraError || "Please allow camera permissions when prompted"}
+            </p>
+            <div className="space-x-4">
+              <Button
+                onClick={() => {
+                  setCameraLoading(false);
+                  setCameraError(null);
+                }}
+                variant="outline"
+                className="mt-4"
+              >
+                Cancel
+              </Button>
+              {cameraError && (
+                <Button
+                  onClick={startCamera}
+                  className="mt-4"
+                  style={{ backgroundColor: 'hsl(14, 72%, 63%)' }}
+                >
+                  Try Again
+                </Button>
+              )}
+            </div>
           </div>
         )}
 
