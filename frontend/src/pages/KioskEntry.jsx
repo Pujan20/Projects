@@ -72,13 +72,16 @@ export default function KioskEntry() {
     canvas.height = video.videoHeight;
     context.drawImage(video, 0, 0);
 
+    // Stop camera immediately after capture
+    stopCamera();
+
     canvas.toBlob(async (blob) => {
       if (!blob) return;
 
       const imageUrl = URL.createObjectURL(blob);
       setCapturedImage(imageUrl);
-      stopCamera();
       
+      // Upload entry with captured photo
       await uploadEntry(blob);
     }, "image/jpeg", 0.9);
   };
@@ -216,6 +219,11 @@ export default function KioskEntry() {
           <div data-testid="result-screen" className="w-full max-w-2xl coupon-display">
             {loading ? (
               <div className="text-center space-y-6">
+                <img
+                  src={capturedImage}
+                  alt="Captured"
+                  className="w-64 h-64 object-cover rounded-xl mx-auto border-4 border-primary shadow-lg"
+                />
                 <div className="animate-spin w-16 h-16 border-4 border-primary border-t-transparent rounded-full mx-auto"></div>
                 <p className="text-xl text-muted-foreground">Creating entry...</p>
               </div>
